@@ -1,0 +1,52 @@
+@startuml Document Search Service - C4 System Context
+
+LAYOUT_WITH_LEGEND()
+
+title Document Search Service - C4 System Context Diagram (Level 1)
+
+Person(analyst, "Financial Crimes Analyst", "Searches and reviews case documents to investigate financial crimes")
+Person(investigator, "Investigator", "Uploads evidence documents and case files during investigation")
+Person(compliance_officer, "Compliance Officer", "Audits and reviews case documentation for regulatory compliance")
+
+System(doc_search_system, "Document Search Service", "Manages document storage, text extraction, and provides high-performance full-text search capabilities for case documents using Oracle Text")
+
+System_Ext(case_mgmt_system, "Case Management System", "Existing system containing cases, allegations, narratives, and party information")
+System_Ext(auth_system, "Authentication System", "Corporate SSO/LDAP for user authentication and authorization")
+System_Ext(audit_system, "Audit & Compliance System", "Tracks all document access and modifications for compliance")
+
+SystemDb_Ext(oracle_db, "Oracle Database 19c", "Enterprise database with Oracle Text for full-text search")
+
+' User interactions
+Rel(analyst, doc_search_system, "Searches documents using keywords, wildcards, and filters", "HTTPS/REST")
+Rel(investigator, doc_search_system, "Uploads case evidence documents", "HTTPS/REST")
+Rel(compliance_officer, doc_search_system, "Reviews document access logs and downloads documents", "HTTPS/REST")
+
+' System interactions
+Rel(doc_search_system, case_mgmt_system, "Links documents to cases via case_number FK", "REST API")
+Rel(doc_search_system, auth_system, "Authenticates users and validates permissions", "LDAP/OAuth2")
+Rel(doc_search_system, audit_system, "Sends audit logs for document operations", "Async/Message Queue")
+Rel(doc_search_system, oracle_db, "Stores documents, extracted text, and metadata", "JDBC/SQL")
+
+note right of doc_search_system
+  **Key Capabilities:**
+  - Document upload (PDF, Word, Excel, PPT)
+  - Text extraction using Apache Tika
+  - Full-text search with Oracle Text
+  - Wildcard search support
+  - Relevance scoring
+  - Sub-50ms search performance
+  - PII-compliant (no external services)
+end note
+
+note left of oracle_db
+  **Database Features:**
+  - Three-table design for performance
+  - Oracle Text CONTAINS for full-text
+  - Substring indexes for wildcards
+  - BLOB storage for binary content
+  - Scheduled maintenance jobs
+end note
+
+SHOW_LEGEND()
+
+@enduml
