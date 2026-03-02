@@ -1,0 +1,126 @@
+@startuml Document Search Service - C4 Architecture
+
+LAYOUT_WITH_LEGEND()
+
+title Document Search Service - C4 Container & Component Diagram
+
+Person(user, "Financial Crimes Analyst", "Reviews cases and searches documents")
+Person(investigator, "Investigator", "Uploads evidence documents")
+
+System_Boundary(case_management, "Case Management System") {
+    
+    Container_Boundary(api_gateway, "API Layer") {
+        Component(doc_controller, "Document Controller", "Spring REST Controller", "Handles HTTP requests for document operations")
+        Component(search_controller, "Search Controller", "Spring REST Controller", "Handles search queries with pagination")
+    }
+    
+    Container_Boundary(service_layer, "Service Layer") {
+        Component(doc_service, "CaseDocumentService", "Spring Service", "Orchestrates document operations and transactions")
+        Component(extraction_service, "DocumentExtractionService", "Spring Service", "Extracts text using Apache Tika")
+        Component(async_processor, "AsyncDocumentProcessor", "Async Service", "Background text extraction processing")
+        Component(validation_service, "ValidationService", "Spring Service", "Validates files and business rules")
+    }
+    
+    Container_Boundary(data_layer, "Data Access Layer") {
+        Component(doc_repo, "CaseDocumentRepository", "JPA Repository", "CRUD operations for documents")
+        Component(text_repo, "CaseDocumentTextRepository", "JPA Repository", "CRUD operations for extracted text")
+        Component(content_repo, "CaseDocumentContentRepository", "JPA Repository", "CRUD operations for binary content")
+        Component(specifications, "Spring Specifications", "JPA Specifications", "Dynamic query building for complex searches")
+    }
+    
+    Container_Boundary(integration, "External Libraries") {
+        Component(tika, "Apache Tika 3.2.3", "Document Parser", "Extracts text from PDF, Word, Excel, PPT")
+        Component(hikari, "HikariCP", "Connection Pool", "High-performance JDBC connection pooling")
+    }
+    
+    Container(cache, "Cache Layer", "Caffeine Cache", "In-memory caching for search results and metadata")
+}
+
+System_Ext(existing_case_system, "Existing Case System", "Contains cases, allegations, narratives tables")
+
+System_Boundary(database, "Database Layer - Oracle 19c") {
+    ContainerDb(case_docs_table, "case_documents", "Oracle Table", "Stores document metadata")
+    ContainerDb(doc_content_table, "case_document_content", "Oracle Table", "Stores binary BLOB content")
+    ContainerDb(doc_text_table, "case_document_text", "Oracle Table", "Stores extracted text (CLOB)")
+    ContainerDb(oracle_text_index, "Oracle Text Index", "CONTEXT Index", "Full-text search index with substring support")
+}
+
+System_Boundary(maintenance, "Maintenance & Monitoring") {
+    Container(scheduler, "Oracle Scheduler", "Database Jobs", "Weekly optimization, monthly purge")
+    Container(monitoring, "Monitoring", "Application Metrics", "Performance tracking and alerting")
+}
+
+' User Interactions
+Rel(user, doc_controller, "Searches documents", "HTTPS/JSON")
+Rel(user, search_controller, "Performs advanced search", "HTTPS/JSON")
+Rel(investigator, doc_controller, "Uploads documents", "HTTPS/Multipart")
+
+' API to Service Layer
+Rel(doc_controller, doc_service, "Calls", "Method invocation")
+Rel(search_controller, doc_service, "Queries", "Method invocation")
+Rel(doc_controller, validation_service, "Validates", "Method invocation")
+
+' Service Layer Interactions
+Rel(doc_service, extraction_service, "Extracts text", "Method invocation")
+Rel(doc_service, async_processor, "Triggers async extraction", "Async call")
+Rel(extraction_service, tika, "Uses", "Library call")
+
+' Service to Data Layer
+Rel(doc_service, doc_repo, "Persists/Queries", "JPA")
+Rel(doc_service, text_repo, "Persists text", "JPA")
+Rel(doc_service, content_repo, "Stores binary", "JPA")
+Rel(doc_service, specifications, "Builds queries", "Specification API")
+
+' Data Layer to Database
+Rel(doc_repo, case_docs_table, "Read/Write", "JDBC/SQL")
+Rel(text_repo, doc_text_table, "Read/Write", "JDBC/SQL")
+Rel(content_repo, doc_content_table, "Read/Write", "JDBC/SQL")
+Rel(specifications, case_docs_table, "Dynamic queries", "JPA Criteria API")
+Rel(doc_repo, hikari, "Gets connections", "Connection pool")
+
+' Database Relationships
+Rel(case_docs_table, existing_case_system, "FK to cases table", "Foreign Key")
+Rel(case_docs_table, doc_content_table, "1:1 relationship", "document_id")
+Rel(case_docs_table, doc_text_table, "1:1 relationship", "document_id")
+Rel(doc_text_table, oracle_text_index, "Indexed by", "Oracle Text")
+
+' Search Flow
+Rel(specifications, oracle_text_index, "CONTAINS query", "Oracle Text SQL")
+
+' Cache Layer
+Rel(doc_service, cache, "Caches results", "Cache API")
+
+' Maintenance
+Rel(scheduler, oracle_text_index, "Optimizes weekly", "CTX_DDL")
+Rel(scheduler, case_docs_table, "Purges monthly", "SQL DELETE")
+Rel(monitoring, doc_service, "Monitors", "Metrics")
+Rel(monitoring, database, "Tracks performance", "Database metrics")
+
+note right of oracle_text_index
+  **Oracle Text Features:**
+  - CONTAINS operator for full-text
+  - Substring index for wildcards
+  - Relevance scoring (SCORE)
+  - Fuzzy matching
+  - SYNC ON COMMIT
+end note
+
+note right of tika
+  **Supported Formats:**
+  - PDF
+  - Word (DOC/DOCX)
+  - Excel (XLS/XLSX)
+  - PowerPoint (PPT/PPTX)
+  - Plain Text (TXT)
+end note
+
+note left of cache
+  **Cache Strategy:**
+  - Max 1000 entries
+  - 30-minute TTL
+  - Caffeine for performance
+end note
+
+SHOW_LEGEND()
+
+@enduml

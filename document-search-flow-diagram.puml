@@ -1,0 +1,294 @@
+@startuml Document Search Flow - Sequence Diagram
+!theme plain
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam boxPadding 10
+
+title Document Search System - Complete Flow Diagram
+
+actor "User" as User
+participant "REST API\n(DocumentController)" as API
+participant "Service Layer\n(CaseDocumentService)" as Service
+participant "Document Extractor\n(Tika)" as Tika
+participant "Repository\n(Spring Data JPA)" as Repo
+database "Oracle 19c\nDatabase" as DB
+participant "Oracle Text\nIndex" as OracleText
+
+== Document Upload Flow ==
+
+User -> API: POST /api/documents/upload\n(file, caseNumber)
+activate API
+
+API -> API: Validate Authentication
+API -> Service: uploadDocument(caseNumber, file, user)
+activate Service
+
+Service -> Tika: isValidDocument(file)
+activate Tika
+Tika --> Service: validation result
+deactivate Tika
+
+alt File Invalid
+    Service --> API: IllegalArgumentException
+    API --> User: 400 Bad Request
+else File Valid
+    Service -> Tika: calculateHash(fileContent)
+    activate Tika
+    Tika --> Service: SHA-256 hash
+    deactivate Tika
+    
+    Service -> Repo: findByDocumentHashAndStatus(hash)
+    activate Repo
+    Repo -> DB: SELECT * FROM case_documents\nWHERE document_hash = ?
+    DB --> Repo: result
+    Repo --> Service: Optional<CaseDocument>
+    deactivate Repo
+    
+    alt Document Already Exists
+        Service --> API: existing document
+        API --> User: 200 OK (existing doc)
+    else New Document
+        Service -> Service: Create CaseDocument entity
+        
+        Service -> Repo: save(document)
+        activate Repo
+        Repo -> DB: INSERT INTO case_documents
+        DB --> Repo: document_id
+        Repo --> Service: saved document
+        deactivate Repo
+        
+        Service -> Service: Create CaseDocumentContent\n(binary BLOB)
+        
+        Service -> Tika: extractText(file)
+        activate Tika
+        Tika -> Tika: Parse document\n(PDF/Word/Excel/PPT)
+        Tika -> Tika: normalizeText()
+        Tika --> Service: extracted text
+        deactivate Tika
+        
+        Service -> Service: Create CaseDocumentText\n(extracted text)
+        
+        Service -> Repo: flush()
+        activate Repo
+        Repo -> DB: INSERT INTO case_document_content
+        Repo -> DB: INSERT INTO case_document_text
+        DB -> OracleText: Trigger index update\n(SYNC ON COMMIT)
+        activate OracleText
+        OracleText -> OracleText: Tokenize text
+        OracleText -> OracleText: Update inverted index
+        OracleText --> DB: index updated
+        deactivate OracleText
+        DB --> Repo: success
+        Repo --> Service: transaction committed
+        deactivate Repo
+        
+        Service --> API: CaseDocument
+        API --> User: 201 Created\n(document metadata)
+    end
+end
+
+deactivate Service
+deactivate API
+
+== Document Search Flow ==
+
+User -> API: POST /api/documents/search\n(searchCriteria, pageable)
+activate API
+
+API -> Service: searchDocuments(criteria, pageable)
+activate Service
+
+Service -> Service: Build Specification\n(combinedSearch)
+
+alt Full-Text Search
+    Service -> Repo: findAll(spec, pageable)
+    activate Repo
+    
+    Repo -> DB: Query with Oracle Text CONTAINS
+    activate DB
+    
+    note right of DB
+        SELECT d.*, SCORE(1) as score
+        FROM case_documents d
+        JOIN case_document_text t 
+          ON d.document_id = t.document_id
+        WHERE CONTAINS(t.extracted_text, 
+                      'searchTerm', 1) > 0
+        AND d.case_number = ?
+        ORDER BY SCORE(1) DESC
+    end note
+    
+    DB -> OracleText: Execute CONTAINS query
+    activate OracleText
+    OracleText -> OracleText: Search inverted index
+    OracleText -> OracleText: Calculate relevance scores
+    OracleText --> DB: matching document IDs\nwith scores
+    deactivate OracleText
+    
+    DB --> Repo: Page<CaseDocument>
+    deactivate DB
+    Repo --> Service: search results
+    deactivate Repo
+
+else Wildcard Search
+    Service -> Repo: findAll(spec, pageable)
+    activate Repo
+    
+    Repo -> DB: Query with LIKE operator
+    activate DB
+    
+    note right of DB
+        SELECT d.*
+        FROM case_documents d
+        JOIN case_document_text t 
+          ON d.document_id = t.document_id
+        WHERE LOWER(t.extracted_text) 
+          LIKE '%searchterm%'
+        AND d.case_number = ?
+    end note
+    
+    DB -> OracleText: Use substring index
+    activate OracleText
+    OracleText --> DB: matching rows
+    deactivate OracleText
+    
+    DB --> Repo: Page<CaseDocument>
+    deactivate DB
+    Repo --> Service: search results
+    deactivate Repo
+end
+
+Service --> API: Page<CaseDocument>
+API --> User: 200 OK\n(paginated results)
+
+deactivate Service
+deactivate API
+
+== Document Download Flow ==
+
+User -> API: GET /api/documents/{id}/download
+activate API
+
+API -> Service: getDocument(documentId)
+activate Service
+
+Service -> Repo: findById(documentId)
+activate Repo
+Repo -> DB: SELECT * FROM case_documents\nWHERE document_id = ?
+DB --> Repo: document metadata
+Repo --> Service: CaseDocument
+deactivate Repo
+
+Service --> API: document metadata
+deactivate Service
+
+API -> Service: getDocumentContent(documentId)
+activate Service
+
+Service -> DB: Direct JDBC query for BLOB
+activate DB
+
+note right of DB
+    SELECT document_blob
+    FROM case_document_content
+    WHERE document_id = ?
+end note
+
+DB --> Service: byte[] content
+deactivate DB
+
+Service --> API: document content
+deactivate Service
+
+API -> API: Build response with\nContent-Disposition header
+
+API --> User: 200 OK\n(file download)
+
+deactivate API
+
+== Advanced Search with Scoring Flow ==
+
+User -> API: GET /api/documents/search/advanced\n?query=fraud&caseNumber=C123
+activate API
+
+API -> Service: advancedSearch(query, caseNumber)
+activate Service
+
+Service -> Repo: searchWithScore(query, caseNumber)
+activate Repo
+
+note right of Repo
+    Native Query with 
+    FIRST_ROWS(20) hint
+    for optimized pagination
+end note
+
+Repo -> DB: Execute native query with scoring
+activate DB
+
+note right of DB
+    SELECT /*+ FIRST_ROWS(20) */
+      d.*, SCORE(1) as relevance_score
+    FROM case_documents d
+    JOIN case_document_text t 
+      ON d.document_id = t.document_id
+    WHERE CONTAINS(t.extracted_text, 
+                  'fraud', 1) > 0
+    AND d.case_number = 'C123'
+    ORDER BY SCORE(1) DESC
+end note
+
+DB -> OracleText: Execute scored search
+activate OracleText
+OracleText -> OracleText: Calculate TF-IDF scores
+OracleText --> DB: results with scores
+deactivate OracleText
+
+DB --> Repo: List<Object[]>
+deactivate DB
+
+Repo --> Service: raw results
+deactivate Repo
+
+Service -> Service: mapToSearchResult()\nfor each row
+
+Service --> API: List<DocumentSearchResult>
+API --> User: 200 OK\n(results with scores)
+
+deactivate Service
+deactivate API
+
+== Background Maintenance ==
+
+participant "Scheduler" as Scheduler
+
+Scheduler -> DB: Weekly optimization job\n(Sunday 2 AM)
+activate DB
+
+DB -> OracleText: CTX_DDL.OPTIMIZE_INDEX
+activate OracleText
+
+OracleText -> OracleText: Compact fragmented rows
+OracleText -> OracleText: Remove obsolete data
+OracleText -> OracleText: Rebuild index structures
+
+OracleText --> DB: Optimization complete
+deactivate OracleText
+
+DB --> Scheduler: Job completed
+deactivate DB
+
+Scheduler -> DB: Monthly purge job\n(1st day 3 AM)
+activate DB
+
+note right of DB
+    DELETE FROM case_documents
+    WHERE status = 'DELETED'
+    AND last_modified < 
+        SYSTIMESTAMP - INTERVAL '90' DAY
+end note
+
+DB --> Scheduler: Purge completed
+deactivate DB
+
+@enduml
