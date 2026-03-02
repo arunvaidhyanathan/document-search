@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="002-create-domain-reference" author="system">
+        <comment>Create domain_reference table for regions and investigation units</comment>
+
+        <createTable tableName="domain_reference" remarks="Stores regions and investigation units">
+            <column name="id" type="SERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="code" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="active" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint
+            tableName="domain_reference"
+            columnNames="type, code"
+            constraintName="uq_domain_type_code"/>
+
+        <sql>
+            -- Insert default regions
+            INSERT INTO domain_reference (type, code, name, description) VALUES
+            ('REGION', 'NORTH', 'North Region', 'Northern investigation region'),
+            ('REGION', 'SOUTH', 'South Region', 'Southern investigation region'),
+            ('REGION', 'EAST', 'East Region', 'Eastern investigation region'),
+            ('REGION', 'WEST', 'West Region', 'Western investigation region');
+
+            -- Insert default investigation units
+            INSERT INTO domain_reference (type, code, name, description) VALUES
+            ('IU', 'IU001', 'Investigation Unit 001', 'Primary investigation unit'),
+            ('IU', 'IU002', 'Investigation Unit 002', 'Secondary investigation unit'),
+            ('IU', 'IU003', 'Investigation Unit 003', 'Tertiary investigation unit'),
+            ('IU', 'IU004', 'Investigation Unit 004', 'Quaternary investigation unit');
+        </sql>
+
+        <rollback>
+            DROP TABLE IF EXISTS domain_reference CASCADE;
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

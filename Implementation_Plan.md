@@ -245,7 +245,7 @@ Frontend --> User: Display search results
 - **Build Tool**: Vite
 
 ### Backend API
-- **Framework**: Spring Boot 3.2+
+- **Framework**: Spring Boot 3.5+
 - **Java Version**: Java 17+
 - **ORM/Query Builder**: jOOQ 3.18+
 - **Database Access**: Spring Data JPA (for simple operations)
@@ -1989,3 +1989,129 @@ volumes:
 - Implement retry logic for external API calls
 - Add comprehensive logging and monitoring
 
+Phase 1:
+PRD: Phase 1 – Document Ingestion & Extraction Service
+1. Project Overview
+Objective: Develop a Spring Boot service to ingest, parse, and persist document content and images while maintaining domain-specific metadata for partitioning and security.
+
+Tech Stack: * Framework: Spring Boot 3.5.7, Java 21
+
+Extraction: Apache Tika 3.2.3 (Latest Stable)
+
+Persistence: PostgreSQL 16+
+
+Migrations: Liquibase
+
+API: OpenAPI 3.0 (SpringDoc)
+
+2. Functional Requirements
+FR-1: Multi-Format Document Upload
+
+The system must expose a multipart/form-data endpoint to accept files (PDF, DOCX, PPTX, EML, MSG, PNG, JPG).
+
+The system must accept domain metadata (Investigation Unit (IU), Region) at the time of upload.
+
+FR-2: Recursive Content Extraction
+
+Text Extraction: Extract all human-readable text from the document.
+
+Embedded Document Extraction: If a document contains nested files (e.g., an image inside a Word doc or an attachment inside an EML), Tika must recursively extract them.
+
+Inline Image Extraction: Specifically enable PDFParserConfig.setExtractInlineImages(true) to pull images from PDF layers.
+
+FR-3: Metadata & Domain Persistence
+
+System Metadata: Store file size, MIME type, MD5 hash (deduplication), and extraction timestamp.
+
+Domain Metadata: Associate every document with an IU_ID and REGION_ID for partitioning and future entitlement checks.
+
+3. Technical Architecture
+C4 Level 2: Container Diagram
+
+The service acts as an orchestrator between the API, the Tika engine, and the partitioned database.
+
+UML Sequence Diagram: Extraction Flow
+
+This diagram demonstrates the recursive nature of the extraction process to handle embedded images.
+
+4. Database Design & Partitioning Strategy
+To handle 350GB+ of data and millions of rows, we utilize PostgreSQL Declarative Partitioning.
+
+Entity Relationship Overview
+
+domain_reference: Stores Investigation Units and Regions.
+
+document_metadata: Stores file-level info.
+
+document_content (Partitioned): Stores the heavy text data. Partitioned by region_id or iu_id.
+
+Liquibase Master Changelog (Excerpt)
+
+The partition key must be part of the primary key in PostgreSQL partitioned tables.
+
+SQL
+-- file: db/changelog/v1_create_schema.sql
+CREATE TABLE document_metadata (
+    id UUID NOT NULL,
+    file_name VARCHAR(255),
+    file_hash VARCHAR(64), -- MD5/SHA256
+    region_id INT NOT NULL,
+    iu_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_doc_metadata PRIMARY KEY (id, region_id) -- Partition key included
+) PARTITION BY LIST (region_id);
+
+CREATE TABLE document_content (
+    id UUID NOT NULL,
+    metadata_id UUID NOT NULL,
+    extracted_text TEXT,
+    region_id INT NOT NULL,
+    CONSTRAINT pk_doc_content PRIMARY KEY (id, region_id)
+) PARTITION BY LIST (region_id);
+5. API Specification (OpenAPI)
+The API is designed for high-throughput batching or single file uploads.
+
+YAML
+openapi: 3.0.3
+info:
+  title: Document Ingestion Service
+  version: 1.0.0
+paths:
+  /api/v1/ingest:
+    post:
+      summary: Upload and process a document
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                regionId:
+                  type: integer
+                iuId:
+                  type: integer
+      responses:
+        '202':
+          description: Document accepted for processing
+6. Tika Implementation Strategy (Internal Logic)
+To fulfill the requirement of extracting images from within other documents, the TikaService must implement a custom EmbeddedDocumentExtractor.
+
+Key Configuration:
+
+PDFParserConfig: setExtractInlineImages(true).
+
+RecursiveParserWrapper: Used to handle the "Document-in-Document" hierarchy.
+
+Image Handling: During parseEmbedded, images are detected. Since images shouldn't be stored as TEXT, the service should save them to a specialized document_images table or S3 and store the reference in the database.
+
+7. Non-Functional Requirements
+Scalability: Partitioning ensures that when data grows to 350GB, queries for a specific Region do not scan the entire 350GB dataset.
+
+Security: The region_id and iu_id columns are indexed and mandatory, allowing future "Row Level Security" (RLS) to be applied easily.
+
+Performance: All text processing is asynchronous (handled via Spring @Async or a TaskExecutor).
+
+Postgresql DB details as below:jdbc:postgresql://db.nrhsoabqeskybrznxfyi.supabase.co:5432/postgres?user=postgres&password=Sreeja1608!@

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="007-create-indexes" author="system">
+        <comment>Create indexes for performance optimization</comment>
+
+        <sql>
+            -- Indexes for document_metadata
+            CREATE INDEX idx_doc_metadata_file_hash ON document_metadata (file_hash);
+            CREATE INDEX idx_doc_metadata_iu_id ON document_metadata (iu_id);
+            CREATE INDEX idx_doc_metadata_region_id ON document_metadata (region_id);
+            CREATE INDEX idx_doc_metadata_status ON document_metadata (upload_status);
+            CREATE INDEX idx_doc_metadata_created_at ON document_metadata (created_at DESC);
+            CREATE INDEX idx_doc_metadata_hash_region ON document_metadata (file_hash, region_id);
+
+            -- Indexes for document_content
+            CREATE INDEX idx_doc_content_metadata_id ON document_content (metadata_id);
+            CREATE INDEX idx_doc_content_region_id ON document_content (region_id);
+
+            -- Full-text search index on extracted text
+            CREATE INDEX idx_doc_content_text_gin ON document_content USING gin(to_tsvector('english', extracted_text));
+
+            -- Indexes for document_images
+            CREATE INDEX idx_doc_images_metadata_id ON document_images (metadata_id);
+            CREATE INDEX idx_doc_images_region_id ON document_images (region_id);
+
+            -- Index on domain_reference for lookups
+            CREATE INDEX idx_domain_ref_type_code ON domain_reference (type, code);
+            CREATE INDEX idx_domain_ref_active ON domain_reference (active) WHERE active = true;
+        </sql>
+
+        <rollback>
+            -- Drop all indexes
+            DROP INDEX IF EXISTS idx_doc_metadata_file_hash;
+            DROP INDEX IF EXISTS idx_doc_metadata_iu_id;
+            DROP INDEX IF EXISTS idx_doc_metadata_region_id;
+            DROP INDEX IF EXISTS idx_doc_metadata_status;
+            DROP INDEX IF EXISTS idx_doc_metadata_created_at;
+            DROP INDEX IF EXISTS idx_doc_metadata_hash_region;
+            DROP INDEX IF EXISTS idx_doc_content_metadata_id;
+            DROP INDEX IF EXISTS idx_doc_content_region_id;
+            DROP INDEX IF EXISTS idx_doc_content_text_gin;
+            DROP INDEX IF EXISTS idx_doc_images_metadata_id;
+            DROP INDEX IF EXISTS idx_doc_images_region_id;
+            DROP INDEX IF EXISTS idx_domain_ref_type_code;
+            DROP INDEX IF EXISTS idx_domain_ref_active;
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

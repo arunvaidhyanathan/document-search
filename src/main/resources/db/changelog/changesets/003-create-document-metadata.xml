@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="003-create-document-metadata" author="system">
+        <comment>Create partitioned document_metadata table</comment>
+
+        <sql>
+            CREATE TABLE document_metadata (
+                id UUID NOT NULL DEFAULT uuid_generate_v4(),
+                file_name VARCHAR(255) NOT NULL,
+                file_size BIGINT NOT NULL,
+                mime_type VARCHAR(100) NOT NULL,
+                file_hash VARCHAR(64) NOT NULL,
+                region_id INT NOT NULL,
+                iu_id INT NOT NULL,
+                upload_status VARCHAR(20) DEFAULT 'PENDING',
+                error_message TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT pk_doc_metadata PRIMARY KEY (id, region_id),
+                CONSTRAINT fk_region FOREIGN KEY (region_id)
+                    REFERENCES domain_reference(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_iu FOREIGN KEY (iu_id)
+                    REFERENCES domain_reference(id) ON DELETE RESTRICT,
+                CONSTRAINT chk_upload_status CHECK (upload_status IN ('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'))
+            ) PARTITION BY LIST (region_id);
+
+            -- Create trigger to update updated_at timestamp
+            CREATE OR REPLACE FUNCTION update_updated_at_column()
+            RETURNS TRIGGER AS $$
+            BEGIN
+                NEW.updated_at = CURRENT_TIMESTAMP;
+                RETURN NEW;
+            END;
+            $$ language 'plpgsql';
+        </sql>
+
+        <rollback>
+            DROP FUNCTION IF EXISTS update_updated_at_column() CASCADE;
+            DROP TABLE IF EXISTS document_metadata CASCADE;
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="005-create-document-images" author="system">
+        <comment>Create partitioned document_images table for extracted images</comment>
+
+        <sql>
+            CREATE TABLE document_images (
+                id UUID NOT NULL DEFAULT uuid_generate_v4(),
+                metadata_id UUID NOT NULL,
+                image_name VARCHAR(255),
+                image_data BYTEA,
+                mime_type VARCHAR(50),
+                image_size BIGINT,
+                region_id INT NOT NULL,
+                extracted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT pk_doc_images PRIMARY KEY (id, region_id)
+            ) PARTITION BY LIST (region_id);
+        </sql>
+
+        <rollback>
+            DROP TABLE IF EXISTS document_images CASCADE;
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="006-create-partitions" author="system">
+        <comment>Create initial partitions for document tables by region</comment>
+
+        <sql>
+            -- Get region IDs for partitioning
+            -- Assuming regions have IDs 1-4 based on insertion order in changeset 002
+
+            -- Create partitions for document_metadata (regions 1-4)
+            CREATE TABLE document_metadata_region_1 PARTITION OF document_metadata FOR VALUES IN (1);
+            CREATE TABLE document_metadata_region_2 PARTITION OF document_metadata FOR VALUES IN (2);
+            CREATE TABLE document_metadata_region_3 PARTITION OF document_metadata FOR VALUES IN (3);
+            CREATE TABLE document_metadata_region_4 PARTITION OF document_metadata FOR VALUES IN (4);
+
+            -- Create trigger for updated_at on each partition
+            CREATE TRIGGER update_doc_metadata_region_1_updated_at
+                BEFORE UPDATE ON document_metadata_region_1
+                FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+            CREATE TRIGGER update_doc_metadata_region_2_updated_at
+                BEFORE UPDATE ON document_metadata_region_2
+                FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+            CREATE TRIGGER update_doc_metadata_region_3_updated_at
+                BEFORE UPDATE ON document_metadata_region_3
+                FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+            CREATE TRIGGER update_doc_metadata_region_4_updated_at
+                BEFORE UPDATE ON document_metadata_region_4
+                FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+            -- Create partitions for document_content (regions 1-4)
+            CREATE TABLE document_content_region_1 PARTITION OF document_content FOR VALUES IN (1);
+            CREATE TABLE document_content_region_2 PARTITION OF document_content FOR VALUES IN (2);
+            CREATE TABLE document_content_region_3 PARTITION OF document_content FOR VALUES IN (3);
+            CREATE TABLE document_content_region_4 PARTITION OF document_content FOR VALUES IN (4);
+
+            -- Create partitions for document_images (regions 1-4)
+            CREATE TABLE document_images_region_1 PARTITION OF document_images FOR VALUES IN (1);
+            CREATE TABLE document_images_region_2 PARTITION OF document_images FOR VALUES IN (2);
+            CREATE TABLE document_images_region_3 PARTITION OF document_images FOR VALUES IN (3);
+            CREATE TABLE document_images_region_4 PARTITION OF document_images FOR VALUES IN (4);
+        </sql>
+
+        <rollback>
+            -- Drop all partitions
+            DROP TABLE IF EXISTS document_metadata_region_1 CASCADE;
+            DROP TABLE IF EXISTS document_metadata_region_2 CASCADE;
+            DROP TABLE IF EXISTS document_metadata_region_3 CASCADE;
+            DROP TABLE IF EXISTS document_metadata_region_4 CASCADE;
+
+            DROP TABLE IF EXISTS document_content_region_1 CASCADE;
+            DROP TABLE IF EXISTS document_content_region_2 CASCADE;
+            DROP TABLE IF EXISTS document_content_region_3 CASCADE;
+            DROP TABLE IF EXISTS document_content_region_4 CASCADE;
+
+            DROP TABLE IF EXISTS document_images_region_1 CASCADE;
+            DROP TABLE IF EXISTS document_images_region_2 CASCADE;
+            DROP TABLE IF EXISTS document_images_region_3 CASCADE;
+            DROP TABLE IF EXISTS document_images_region_4 CASCADE;
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

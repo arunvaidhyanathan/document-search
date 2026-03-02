@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <include file="changesets/001-create-extensions.xml" relativeToChangelogFile="true"/>
+    <include file="changesets/002-create-domain-reference.xml" relativeToChangelogFile="true"/>
+    <include file="changesets/003-create-document-metadata.xml" relativeToChangelogFile="true"/>
+    <include file="changesets/004-create-document-content.xml" relativeToChangelogFile="true"/>
+    <include file="changesets/005-create-document-images.xml" relativeToChangelogFile="true"/>
+    <include file="changesets/006-create-partitions.xml" relativeToChangelogFile="true"/>
+    <include file="changesets/007-create-indexes.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

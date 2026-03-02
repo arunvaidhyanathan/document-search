@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="004-create-document-content" author="system">
+        <comment>Create partitioned document_content table</comment>
+
+        <sql>
+            CREATE TABLE document_content (
+                id UUID NOT NULL DEFAULT uuid_generate_v4(),
+                metadata_id UUID NOT NULL,
+                extracted_text TEXT,
+                page_number INT DEFAULT 0,
+                region_id INT NOT NULL,
+                extraction_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT pk_doc_content PRIMARY KEY (id, region_id)
+            ) PARTITION BY LIST (region_id);
+        </sql>
+
+        <rollback>
+            DROP TABLE IF EXISTS document_content CASCADE;
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
